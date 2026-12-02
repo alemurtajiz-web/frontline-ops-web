@@ -5775,7 +5775,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   const MAPS = [[1, 'Night Approach'], [2, 'Dead City'], [4, 'Harbor Nine'], [5, 'Iron Pass'], [6, 'The Spire']];
   const BLUE = ['Hale', 'Marsh', 'Cole', 'Voss', 'Ryker', 'Dunn', 'Park', 'Ortiz', 'Quinn'];
   const RED = ['Viper', 'Raptor', 'Havoc', 'Cobra', 'Wraith', 'Talon', 'Reaper', 'Bishop', 'Rook', 'Fang'];
-  const MODES = { 2: { kills: 15, time: 360 }, 3: { kills: 25, time: 480 }, 5: { kills: 40, time: 600 } };
+  const MODES = { 1: { kills: 10, time: 300 }, 2: { kills: 15, time: 360 }, 3: { kills: 25, time: 480 }, 5: { kills: 40, time: 600 } };
   const RUN = 4.8, RESPAWN_BOT = 4, RESPAWN_PLAYER = 4;
 
   let sel = { n: 3, map: 1 };
@@ -5783,6 +5783,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   const saveSel = () => { try { localStorage.setItem('tb_sel', JSON.stringify(sel)); } catch (e) { /* no storage */ } };
 
   let tm = null; // the running team battle (null in the campaign)
+  let gm = null; // NETPATCH: guest side of a shared battle
   g.tmCfg = null;
 
   // ------------------------------------------------------------------ ray tests (red bullets also hit blue bots)
@@ -5809,7 +5810,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   C.entityHit = function (o, d, maxT, team) {
     let best = origHit(o, d, maxT, team);
     if (tm && team === 'enemy') {
-      for (const s of tm.blue) {
+      for (const s of tm.blue.concat(tm.guests)) {
         if (s.dead || s.invuln) continue;
         const hi = s.hitInfo(), x = s.pos.x, y = s.pos.y, z = s.pos.z;
         let t = raySphere(o, d, x, y + hi.headY, z, hi.headR, maxT);
@@ -5837,7 +5838,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     const type = team === 'blue' ? 'ally' : ['rifleman', 'rifleman', 'rusher', 'sentry'][idx % 4];
     const s = g.ents.spawn(type, team === 'blue' ? 'ally' : 'enemy', p.x, p.z, { name: team === 'blue' ? BLUE[idx] : RED[idx], yaw: base.yaw, alerted: true });
     s.hp = 100; s.invuln = true; s.protT = 1.8; s.alerted = true; s.state = 'combat'; s.followLeader = false; s.mag = 30; s.hold = false;
-    s.bot = { team, idx }; s.btarget = null; s.seenT = -99; s.acq = 0.4; s.tacticT = rand(0.3, 1.5); s.rangePref = rand(14, 34); s.goal = null; s.goalT = 0; s.lp = { x: p.x, z: p.z, t: 0 };
+    s.bot = { team, idx }; s.nid = ++T.nid; s.btarget = null; s.seenT = -99; s.acq = 0.4; s.tacticT = rand(0.3, 1.5); s.rangePref = rand(14, 34); s.goal = null; s.goalT = 0; s.lp = { x: p.x, z: p.z, t: 0 };
     s.strafe = Math.random() < 0.5 ? 1 : -1; s.lastAttacker = null; s.scored = false;
     const od = s.damage.bind(s);
     s.damage = (amt, head, from, kind, dir) => { s.lastAttacker = from; return od(amt, head, from, kind, dir); };
@@ -5848,7 +5849,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   // ------------------------------------------------------------------ bot brain
   const eyeOf = (t, out) => (t === g.player ? out.set(t.pos.x, t.pos.y + t.bodyH * 0.7, t.pos.z) : out.set(t.pos.x, t.pos.y + 1.2 - t.crouch * 0.4, t.pos.z));
   function retarget(s) {
-    const w = g.world, P = g.player, red = s.bot.team === 'red', foes = red ? tm.blue : tm.red;
+    const w = g.world, P = g.player, red = s.bot.team === 'red', foes = red ? tm.blue.concat(tm.guests) : tm.red;
     s.eye(_a);
     let best = null, bd = 1e9; const cur = s.btarget;
     const consider = (f) => {
@@ -5876,7 +5877,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
       } else { gx = s.pos.x + T.dir.x * 30 + rand(-8, 8); gz = s.pos.z + T.dir.z * 30 + rand(-8, 8); s.goalT = rand(2, 3); }
     } else {
       let cx = 0, cz = 0, n = 0;
-      for (const f of T.blue) if (!f.dead) { cx += f.pos.x; cz += f.pos.z; n++; }
+      for (const f of T.blue.concat(T.guests)) if (!f.dead) { cx += f.pos.x; cz += f.pos.z; n++; }
       if (P.alive) { cx += P.pos.x * 1.5; cz += P.pos.z * 1.5; n += 1.5; }
       if (n === 0) { cx = T.spawnA.x; cz = T.spawnA.z; n = 1; }
       gx = cx / n + rand(-10, 10); gz = cz / n + rand(-10, 10); s.goalT = rand(2.5, 4.5);
@@ -5885,17 +5886,18 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     s.goal = { x: gx, z: gz };
   }
   function botShoot(s, t, dist) {
-    const P = g.player, red = s.bot.team === 'red', vsPlayer = t === P;
+    const P = g.player, red = s.bot.team === 'red', vsPlayer = t === P || !!t.human;
     s.rig.muzzleWorld(_a);
     eyeOf(t, _b); _b.y -= 0.12; _b.x += rand(-0.1, 0.1); _b.z += rand(-0.1, 0.1);
     const dir = _c.subVectors(_b, _a).normalize().clone();
     let sp = (red ? 3.1 * g.score.diff.spread : 2.7) * (1 + dist / 60) * (s.speed > 2 ? 1.7 : 1) * (1 - s.crouch * 0.15);
-    if (vsPlayer) sp *= P.stance === 2 ? 0.7 : P.stance === 1 ? 0.88 : 1;
+    if (t === P) sp *= P.stance === 2 ? 0.7 : P.stance === 1 ? 0.88 : 1;
     sp *= Math.PI / 180;
     const up = new V(0, 1, 0), r = new V().crossVectors(dir, up).normalize(), u = new V().crossVectors(r, dir), rr = Math.tan(sp) * Math.sqrt(Math.random()), an = Math.random() * TAU;
     dir.addScaledVector(r, Math.cos(an) * rr).addScaledVector(u, Math.sin(an) * rr).normalize();
     g.combat.fire({ origin: _a.clone(), dir, dmg: vsPlayer ? 7 : 15, team: red ? 'enemy' : 'ally', range: 140, shooter: s, tracerFrom: _a.clone(), speed: 760 });
     g.fx.muzzle(_a, dir); g.audio.gunAt('enemy', s.pos);
+    if (g.net && g.net.role === 'host') g.net.send({ k: 'shot', o: [_a.x, _a.y, _a.z], d: [dir.x, dir.y, dir.z] });
     s.afterShot();
   }
   function botUpdate(dt) {
@@ -5978,15 +5980,18 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     tm = {
       n: cfg.n, blue: [], red: [], all: [], score: { blue: 0, red: 0 }, kills: mode.kills, timeLeft: mode.time,
       spawnA: { x: A.x, z: A.z, yaw: Math.atan2(-dx, -dz) }, spawnB: { x: Bs.x, z: Bs.z, yaw: Math.atan2(dx, dz) },
-      dir: { x: dx / len, z: dz / len }, over: false, playerResp: -1, playerProt: 0, pending: [], loadout: null,
+      dir: { x: dx / len, z: dz / len }, over: false, playerResp: -1, playerProt: 0, pending: [], loadout: null, guests: [], nid: 0,
     };
-    for (let i = 0; i < cfg.n - 1; i++) tm.blue.push(spawnBot('blue', i));
+    const humans = g.net && g.net.role === 'host' ? g.net.members.filter((m) => m.id !== g.net.myId) : [];
+    for (let i = 0; i < Math.max(0, cfg.n - 1 - humans.length); i++) tm.blue.push(spawnBot('blue', i));
+    for (const m of humans) tm.guests.push(addGuest(m));
     for (let i = 0; i < cfg.n; i++) tm.red.push(spawnBot('red', i));
     tm.all = [...tm.blue, ...tm.red, g.player];
     const w2 = g.weapons; tm.loadout = { primary: w2.slots[0], secondary: w2.slots[1], frag: 2, flash: 1, smoke: 1, special: w2.special };
     P.yaw = tm.spawnA.yaw; P.pitch = 0;
     for (const s of [...tm.blue, ...tm.red]) { s.protT = 3; }
     g.streaks.reset();
+    if (g.net && g.net.role === 'host') setNetHandler(hostMsg);
     hud(true); updateHud();
     g.ui.alert(cfg.n + 'v' + cfg.n + ' TEAM BATTLE: FIRST TO ' + mode.kills, 4);
     g.ui.say('COMMAND', 'Team battle. Stay with your squad, take the fight to them. First team to ' + mode.kills + ' kills wins.', 5);
@@ -5994,9 +5999,11 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   g.tmStartTB = () => {
     const cfg = g.tmCfg; if (!cfg) return;
     g.cp = null; g.invulnerable = false;
+    tm = null; gm = null; g.onPlayerDeath = onDeathHost;
     g.ents.clear(); g.ui.resetMarkers();
-    setupTeams(cfg);
+    if (g.net && g.net.role === 'guest') setupGuest(cfg); else setupTeams(cfg);
   };
+  g.tmReset = () => { tm = null; gm = null; g.onPlayerDeath = onDeathHost; hud(false); };
 
   function teamScore(team, n = 1) {
     tm.score[team] += n;
@@ -6009,21 +6016,27 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   function endMatch(winner) {
     if (tm.over) return;
     tm.over = true;
-    const you = winner === 'blue';
-    const el = $('tm-end');
-    $('tm-end-title').textContent = winner === 'draw' ? 'DRAW' : you ? 'VICTORY' : 'DEFEAT';
-    $('tm-end-title').style.color = winner === 'draw' ? '#ffc94a' : you ? '#7dffb0' : '#ff4a3a';
-    $('tm-end-score').textContent = 'BLUE ' + tm.score.blue + '  -  ' + tm.score.red + ' RED';
-    $('tm-end-stats').textContent = tm.n + 'v' + tm.n + ' &middot; your kills: ' + (tm.pk || 0) + ' &middot; deaths: ' + (tm.pd || 0);
-    $('tm-end-stats').innerHTML = tm.n + 'v' + tm.n + ' &middot; your kills ' + (tm.pk || 0) + ' &middot; your deaths ' + (tm.pd || 0);
+    if (g.net && g.net.role === 'host') g.net.send({ k: 'end', w: winner, s: [tm.score.blue, tm.score.red] });
+    showEnd(winner, tm.score, tm.n, tm.pk || 0, tm.pd || 0);
+  }
+  function showEnd(winner, score, n, pk, pd) {
+    const you = winner === 'blue', el = $('tm-end');
+    $('tm-end-title').textContent = winner === 'draw' ? 'DRAW' : winner === 'left' ? 'HOST LEFT' : you ? 'VICTORY' : 'DEFEAT';
+    $('tm-end-title').style.color = winner === 'draw' || winner === 'left' ? '#ffc94a' : you ? '#7dffb0' : '#ff4a3a';
+    $('tm-end-score').textContent = 'BLUE ' + score.blue + '  -  ' + score.red + ' RED';
+    $('tm-end-stats').innerHTML = n + 'v' + n + ' &middot; your kills ' + pk + ' &middot; your deaths ' + pd;
+    $('tm-rematch').style.display = g.net ? 'none' : '';
+    $('tm-menu').textContent = g.net || H_SESSION() ? 'BACK TO HUB' : 'MAIN MENU';
     if (g.vehicle) g.vehicle.exit();
     g.mode = 'complete'; g.ui.hud(false); g.ui.scope(false);
     document.exitPointerLock && document.exitPointerLock();
-    g.audio.stinger && g.audio.stinger(you ? 'win' : 'lose');
+    try { g.audio.stinger && g.audio.stinger(you ? 'win' : 'lose'); } catch (e) { /* no sound */ }
     el.classList.add('on');
   }
+  const H_SESSION = () => !!(g.tmCfg && g.tmCfg.fromHub);
   function hud(on) { $('tm-hud').style.display = on ? 'flex' : 'none'; }
   function updateHud() {
+    if (gm) { const T = gm; $('tm-blue').textContent = T.score.blue; $('tm-red').textContent = T.score.red; const t = Math.max(0, Math.ceil(T.timeLeft)); $('tm-time').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); $('tm-goal').textContent = 'FIRST TO ' + T.kills; $('tm-alive').textContent = T.n + 'V' + T.n + ' SHARED BATTLE'; return; }
     if (!tm) return;
     $('tm-blue').textContent = tm.score.blue; $('tm-red').textContent = tm.score.red;
     const t = Math.max(0, Math.ceil(tm.timeLeft)), m = Math.floor(t / 60), s = String(t % 60).padStart(2, '0');
@@ -6032,13 +6045,14 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   }
 
   // player respawn
-  g.onPlayerDeath = () => {
+  const onDeathHost = () => {
     if (!tm) { g.fail(null); return; }
     tm.pd = (tm.pd || 0) + 1;
     tm.playerResp = RESPAWN_PLAYER;
     teamScore('red');
     killLine('Red team', 'Reyes', false, 'blue');
   };
+  g.onPlayerDeath = onDeathHost;
   function respawnPlayer() {
     const P = g.player, p = findSpot(tm.spawnA.x, tm.spawnA.z, 8);
     P.reset(p.x, p.z, tm.spawnA.yaw);
@@ -6051,6 +6065,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   const origEntsUpdate = g.ents.update.bind(g.ents);
   g.ents.update = function (dt) {
     origEntsUpdate(dt);
+    if (gm && g.mode === 'play') { guestTick(dt); return; }
     if (!tm || g.mode !== 'play') return;
     const P = g.player;
     if (!tm.over) tm.timeLeft -= dt;
@@ -6089,6 +6104,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     }
     if (!tm.over && tm.timeLeft <= 0) endMatch(tm.score.blue > tm.score.red ? 'blue' : tm.score.red > tm.score.blue ? 'red' : 'draw');
     tm._h = (tm._h || 0) - dt; if (tm._h <= 0) { tm._h = 0.25; updateHud(); }
+    if (g.net && g.net.role === 'host') hostTick(dt);
     void P;
   };
 
@@ -6102,9 +6118,160 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     this.refresh();
   };
 
+  // ------------------------------------------------------------------ shared battles (NETPATCH)
+  // The host's game runs the bots. Guests (other humans on the same platform) join the blue team and see the host's world.
+  const r1 = (v) => Math.round(v * 10) / 10;
+  function humanUpdate(dt) {
+    const s = this, a = s.net;
+    s.t += dt;
+    s.pos.x = damp(s.pos.x, a.x, 12, dt); s.pos.z = damp(s.pos.z, a.z, 12, dt); s.pos.y = damp(s.pos.y, a.y, 12, dt);
+    s.yaw += angDiff(s.yaw, a.yaw) * (1 - Math.exp(-12 * dt));
+    s.speed = damp(s.speed, a.spd, 8, dt); s.crouch = damp(s.crouch, a.cr, 8, dt);
+    s.animate(dt);
+  }
+  function mkHuman(name, x, z, yaw) {
+    const s = g.ents.spawn('ally', 'ally', x, z, { name: String(name || 'Soldier').toUpperCase(), yaw });
+    s.human = true; s.followLeader = false; s.net = { x, y: s.pos.y, z, yaw, spd: 0, cr: 0 }; s.update = humanUpdate; s.hp = 100;
+    return s;
+  }
+  function addGuest(m) {
+    const p = findSpot(tm.spawnA.x, tm.spawnA.z, 6), s = mkHuman(m.name, p.x, p.z, tm.spawnA.yaw);
+    s.invuln = false; s.gid = m.id; s.protT = 0;
+    s.damage = (amt) => { if (!s.dead) g.net.send({ k: 'hurt', to: m.id, dmg: amt }); return false; };
+    return s;
+  }
+  function shotFx(d) {
+    _a.set(d.o[0], d.o[1], d.o[2]); _b.set(d.d[0], d.d[1], d.d[2]);
+    _c.copy(_a).addScaledVector(_b, 70);
+    g.fx.tracer(_a.clone(), _c.clone(), 260, 5); g.fx.muzzle(_a.clone(), _b.clone()); g.audio.gunAt('enemy', _a);
+  }
+  // wrap fire(): the human player's shots are shown to everyone else
+  const origFire = C.fire.bind(C);
+  C.fire = function (o) {
+    if (g.net && o.team === 'player' && (gm || tm)) g.net.send({ k: 'shot', o: [o.origin.x, o.origin.y, o.origin.z], d: [o.dir.x, o.dir.y, o.dir.z] });
+    return origFire(o);
+  };
+
+  function hostTick(dt) {
+    const N = g.net;
+    N.sendT = (N.sendT || 0) - dt;
+    if (N.sendT > 0) return;
+    N.sendT = 0.083;
+    const P = g.player, b = [];
+    for (const s of [...tm.blue, ...tm.red]) b.push([s.nid, s.bot.team === 'red' ? 1 : 0, s.type === 'rusher' ? 1 : s.type === 'sentry' ? 2 : 0, r1(s.pos.x), r1(s.pos.y), r1(s.pos.z), Math.round(s.yaw * 100) / 100, r1(s.speed), s.crouch > 0.5 ? 1 : 0, s.dead ? 1 : 0, s.burstLeft > 0 ? 1 : 0]);
+    const h = [[N.myId, r1(P.pos.x), r1(P.pos.y), r1(P.pos.z), Math.round(P.yaw * 100) / 100, r1(Math.hypot(P.vel.x, P.vel.z)), P.stance ? 1 : 0, P.alive ? 1 : 0]];
+    for (const gs of tm.guests) h.push([gs.gid, r1(gs.net.x), r1(gs.net.y), r1(gs.net.z), Math.round(gs.net.yaw * 100) / 100, gs.net.spd, gs.net.cr, gs.dead ? 0 : 1]);
+    N.send({ k: 'snap', b, h, s: [tm.score.blue, tm.score.red], t: Math.round(tm.timeLeft), n: tm.n, kl: tm.kills, y: tm.spawnA.yaw });
+  }
+  function hostMsg(from, d) {
+    const av = tm && tm.guests.find((x) => x.gid === from);
+    if (!av) return;
+    if (d.k === 'pos') { const a = av.net; a.x = d.x; a.y = d.y; a.z = d.z; a.yaw = d.yaw; a.spd = d.spd; a.cr = d.cr; }
+    else if (d.k === 'state') {
+      if (!d.a && !av.dead) { av.dead = true; av.root.visible = false; teamScore('red'); killLine('Red team', av.name, false, 'blue'); }
+      else if (d.a && av.dead) { av.dead = false; av.root.visible = true; }
+    } else if (d.k === 'dmg') {
+      const bot = [...tm.blue, ...tm.red].find((x) => x.nid === d.id);
+      if (bot && !bot.dead && bot.bot.team === 'red') bot.damage(Math.min(200, +d.amt || 0), !!d.head, av, 'bullet', null);
+    } else if (d.k === 'shot') shotFx(d);
+  }
+  g.netHostPeerLeft = (id) => {
+    if (!tm) return;
+    const k = tm.guests.findIndex((x) => x.gid === id); if (k < 0) return;
+    const av = tm.guests[k]; tm.guests.splice(k, 1); g.scene.remove(av.root); const j = g.ents.allies.indexOf(av); if (j >= 0) g.ents.allies.splice(j, 1);
+    const mk = g.ui.markers && g.ui.markers[av.name]; if (mk) mk.style.display = 'none';
+    tm.blue.push(spawnBot('blue', tm.blue.length)); tm.all = [...tm.blue, ...tm.red, g.player];
+  };
+
+  // ---- guest side
+  function setupGuest(cfg) {
+    const P = g.player, mode = MODES[cfg.n];
+    g.cp = null; g.invulnerable = false;
+    gm = { n: cfg.n, puppets: new Map(), humans: new Map(), score: { blue: 0, red: 0 }, kills: mode.kills, timeLeft: mode.time, spawn: { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, resp: -1, prot: 0, pd: 0, sendT: 0, yawSet: false, over: false };
+    const w2 = g.weapons; gm.loadout = { primary: w2.slots[0], secondary: w2.slots[1], frag: 2, flash: 1, smoke: 1, special: w2.special };
+    g.onPlayerDeath = () => { gm.pd++; gm.resp = RESPAWN_PLAYER; g.net.send({ k: 'state', a: 0 }); };
+    g.net.onHostLeft = () => { if (gm && !gm.over) { gm.over = true; showEnd('left', gm.score, gm.n, 0, gm.pd); } };
+    hud(true); updateHud();
+    g.ui.alert(cfg.n + 'v' + cfg.n + ' SHARED BATTLE: FIRST TO ' + mode.kills, 4);
+    g.ui.say('COMMAND', 'You and the other players are one team. Take the fight to them.', 5);
+    setNetHandler(guestMsg);
+  }
+  function setNetHandler(fn) { g.net.onMsg = fn; for (const [f, d] of g.net.buf.splice(0)) fn(f, d); }
+  function puppetUpdate(dt) {
+    const s = this, a = s.net;
+    s.t += dt;
+    if (s.dead) {
+      s.deadT += dt;
+      if (s.ragdoll) { s.ragdoll.update(dt); s.rig.apply(s.ragdoll.pos, false); }
+      return;
+    }
+    s.pos.x = damp(s.pos.x, a.x, 14, dt); s.pos.z = damp(s.pos.z, a.z, 14, dt); s.pos.y = damp(s.pos.y, a.y, 14, dt);
+    s.yaw += angDiff(s.yaw, a.yaw) * (1 - Math.exp(-14 * dt));
+    s.speed = damp(s.speed, a.spd, 8, dt); s.crouch = damp(s.crouch, a.cr, 8, dt);
+    s.state = 'combat'; s.seeP = !!a.f; s.burstLeft = a.f ? 1 : 0;
+    s.target = a.f ? { pos: new V(s.pos.x - Math.sin(s.yaw) * 20, s.pos.y, s.pos.z - Math.cos(s.yaw) * 20), dead: false } : null;
+    s.animate(dt);
+  }
+  function mkPuppet(row) {
+    const red = row[1] === 1, type = red ? ['rifleman', 'rusher', 'sentry'][row[2]] : 'ally';
+    const s = g.ents.spawn(type, red ? 'enemy' : 'ally', row[3], row[5], { name: (red ? RED : BLUE)[row[0] % 9], yaw: row[6], alerted: true });
+    s.hp = 100; s.invuln = false; s.alerted = true; s.state = 'combat'; s.followLeader = false; s.nid = row[0]; s.puppet = true;
+    s.net = { x: row[3], y: row[4], z: row[5], yaw: row[6], spd: 0, cr: 0, f: 0 }; s.pos.y = row[4]; s.update = puppetUpdate;
+    s.damage = (amt, head) => { g.net.send({ k: 'dmg', id: row[0], amt, head: head ? 1 : 0 }); s.flinch = 1; return false; };
+    return s;
+  }
+  function guestMsg(from, d) {
+    if (!gm) return;
+    const P = g.player;
+    if (d.k === 'snap') {
+      gm.score.blue = d.s[0]; gm.score.red = d.s[1]; gm.timeLeft = d.t; gm.kills = d.kl;
+      if (!gm.yawSet) { gm.yawSet = true; P.yaw = d.y; gm.spawn.yaw = d.y; }
+      const seen = new Set();
+      for (const r of d.b) {
+        seen.add(r[0]);
+        let s = gm.puppets.get(r[0]);
+        if (!s) { s = mkPuppet(r); gm.puppets.set(r[0], s); }
+        const a = s.net; a.x = r[3]; a.y = r[4]; a.z = r[5]; a.yaw = r[6]; a.spd = r[7]; a.cr = r[8]; a.f = r[10];
+        if (r[9] && !s.dead) Object.getPrototypeOf(s).die.call(s, false);
+      }
+      for (const [id, s] of gm.puppets) if (!seen.has(id)) { if (!s.dead) { g.scene.remove(s.root); for (const arr of [g.ents.enemies, g.ents.allies]) { const k = arr.indexOf(s); if (k >= 0) arr.splice(k, 1); } const mk = g.ui.markers && g.ui.markers[s.name]; if (mk) mk.style.display = 'none'; } gm.puppets.delete(id); }
+      // other humans (the host and the other guests)
+      for (const r of d.h) {
+        if (r[0] === g.net.myId) continue;
+        let s = gm.humans.get(r[0]);
+        if (!s) { const m = g.net.members.find((x) => x.id === r[0]); s = mkHuman(m ? m.name : 'Soldier', r[1], r[3], r[4]); s.invuln = true; s.damage = () => false; gm.humans.set(r[0], s); }
+        const a = s.net; a.x = r[1]; a.y = r[2]; a.z = r[3]; a.yaw = r[4]; a.spd = r[5]; a.cr = r[6];
+        const alive = !!r[7]; if (alive !== !s.hidden) { s.hidden = !alive; s.root.visible = alive; }
+      }
+      updateHud();
+    } else if (d.k === 'shot') shotFx(d);
+    else if (d.k === 'hurt') { if (d.to === g.net.myId && P.alive) P.hurt(d.dmg, null); }
+    else if (d.k === 'end') { if (!gm.over) { gm.over = true; showEnd(d.w, { blue: d.s[0], red: d.s[1] }, gm.n, 0, gm.pd); } }
+  }
+  function guestTick(dt) {
+    const P = g.player;
+    if (gm.over) return;
+    gm.timeLeft -= dt;
+    if (gm.prot > 0) { gm.prot -= dt; if (gm.prot <= 0) g.invulnerable = false; }
+    if (gm.resp >= 0) {
+      const before = Math.ceil(gm.resp); gm.resp -= dt; const after = Math.ceil(gm.resp);
+      if (after !== before || before === RESPAWN_PLAYER) g.ui.alert('RESPAWNING IN ' + Math.max(1, after), 1.2);
+      if (gm.resp <= 0) {
+        const p = findSpot(gm.spawn.x, gm.spawn.z, 8);
+        P.reset(p.x, p.z, gm.spawn.yaw); g.weapons.reset(gm.loadout);
+        g.invulnerable = true; gm.prot = 2.5; gm.resp = -1; g.ui.toast('RESPAWNED'); g.net.send({ k: 'state', a: 1 });
+      }
+    }
+    gm.sendT -= dt;
+    if (gm.sendT <= 0 && P.alive) { gm.sendT = 0.08; g.net.send({ k: 'pos', x: r1(P.pos.x), y: r1(P.pos.y), z: r1(P.pos.z), yaw: Math.round(P.yaw * 100) / 100, spd: r1(Math.hypot(P.vel.x, P.vel.z)), cr: P.stance ? 1 : 0 }); }
+  }
+  // host registers its message handler once the battle exists
+  const origSetup = setupTeams;
+  void origSetup;
+
   // leaving to the title screen ends the match
   setInterval(() => {
-    if (g.tmCfg && (g.mode === 'title' || g.mode === 'brief' || g.mode === 'credits')) { g.tmCfg = null; tm = null; g.invulnerable = false; hud(false); $('tm-end').classList.remove('on'); }
+    if (g.tmCfg && (g.mode === 'title' || g.mode === 'brief' || g.mode === 'credits')) { g.tmCfg = null; tm = null; gm = null; g.invulnerable = false; hud(false); $('tm-end').classList.remove('on'); }
   }, 400);
 
   // ------------------------------------------------------------------ menu
@@ -6296,23 +6463,25 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
       for (const p of m.peers) H.peers.set(p.id, { ...p, av: null });
       await enterHub();
     } else if (m.t === 'peer+') { H.peers.set(m.id, { id: m.id, name: m.name, x: 0, y: 0, z: 30, yaw: 0, spd: 0, cr: 0, av: null }); if (H.inHub) { addAvatar(m.id); g.ui.toast(m.name.toUpperCase() + ' JOINED'); } }
-    else if (m.t === 'peer-') { const p = H.peers.get(m.id); if (p && H.inHub) g.ui.toast(p.name.toUpperCase() + ' LEFT'); removeAvatar(m.id); }
+    else if (m.t === 'peer-') { if (g.net && g.net.role === 'guest' && g.net.host === m.id && g.net.onHostLeft) g.net.onHostLeft(); if (g.net && g.net.role === 'host' && g.netHostPeerLeft) g.netHostPeerLeft(m.id); const p = H.peers.get(m.id); if (p && H.inHub) g.ui.toast(p.name.toUpperCase() + ' LEFT'); removeAvatar(m.id); }
     else if (m.t === 'pos') { const p = H.peers.get(m.id); if (p) { p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.spd = m.spd; p.cr = m.cr; if (H.inHub && !p.av) addAvatar(m.id); } }
     else if (m.t === 'pads') H.pads = m.pads;
-    else if (m.t === 'start') startBattle(m.n, m.map);
+    else if (m.t === 'start') startBattle(m.n, m.map, m);
+    else if (m.t === 'm') { const N = g.net; if (N) { if (N.onMsg) N.onMsg(m.from, m.d); else N.buf.push([m.from, m.d]); } }
     else if (m.t === 'chat') g.ui.killfeed('<b>' + m.name.toUpperCase() + '</b>: ' + m.text.replace(/</g, '&lt;'));
   }
   const send = (o) => { if (H.ws && H.ws.readyState === 1) H.ws.send(JSON.stringify(o)); };
 
   // ------------------------------------------------------------------ entering / leaving
   async function enterHub() {
-    H.session = true;
+    H.session = true; g.net = null; send({ t: 'back' });
     $('tm-end').classList.remove('on');
     g.tmCfg = { hub: true };
     await g.startMission(7, 0, true);
   }
   g.tmStart = () => { if (g.tmCfg && g.tmCfg.hub) setupHub(); else g.tmStartTB(); };
   function setupHub() {
+    if (g.tmReset) g.tmReset();
     g.cp = null; g.ents.clear(); g.ui.resetMarkers();
     g.invulnerable = true; H.inHub = true; H.myPad = 0; H.localCd = 0; H.pads = {};
     for (const p of H.peers.values()) { p.av = null; addAvatar(p.id); }
@@ -6321,20 +6490,21 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     g.ui.say('COMMAND', 'Step on a platform to queue a team battle. 1 is 1v1, 5 is 5v5. Bots fill empty slots.', 6);
     send({ t: 'pad', n: 0 });
   }
-  function startBattle(n, map) {
+  function startBattle(n, map, m) {
     if (!H.inHub) return;
     H.inHub = false; H.myPad = 0; send({ t: 'pad', n: 0 });
     $('hub-info').style.display = 'none'; $('hub-labels').style.display = 'none';
     g.invulnerable = false;
-    g.tmCfg = { n: Math.max(2, n), map, fromHub: true };
+    g.net = m && m.members ? { role: m.host === H.id ? 'host' : 'guest', host: m.host, myId: H.id, members: m.members, send: (d) => send({ t: 'm', d }), onMsg: null, buf: [] } : null;
+    g.tmCfg = { n, map, fromHub: true };
     g.ui.toast(n + 'V' + n + ' STARTING');
     g.startMission(map, 0, true);
   }
   // team battle's "main menu" button returns to the hub when the match came from it
   const tmMenu = $('tm-menu'), origMenu = tmMenu.onclick;
-  tmMenu.onclick = () => { if (H.session) { $('tm-end').classList.remove('on'); enterHub(); } else origMenu(); };
+  tmMenu.onclick = () => { if (H.session || g.net) { $('tm-end').classList.remove('on'); enterHub(); } else origMenu(); };
   function leaveSession() {
-    H.session = false; H.inHub = false; H.online = false; H.peers.clear(); H.pads = {};
+    g.net = null; H.session = false; H.inHub = false; H.online = false; H.peers.clear(); H.pads = {};
     if (H.ws) { try { H.ws.close(); } catch (e) { /* */ } H.ws = null; }
     $('hub-info').style.display = 'none'; $('hub-labels').style.display = 'none';
   }
@@ -6374,6 +6544,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   $('b-hub-join').onclick = () => { g.audio.resume(); const c = $('hub-code').value.trim().toUpperCase(); if (c.length !== 4) { status('Codes are 4 characters.', true); return; } connect({ t: 'join', code: c, name: myName() }); };
   $('b-hub-solo').onclick = async () => { g.audio.resume(); myName(); H.online = false; H.peers.clear(); await enterHub(); };
 })();
+// NETPATCH2
 
 </script>
 </body>

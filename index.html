@@ -380,6 +380,8 @@ h1{font-size:clamp(54px,min(10.3vw,15.5vh),132px)}
 .panel input{padding:12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(244,239,230,.4);color:#fff;font:22px var(--mono);letter-spacing:.1em;-webkit-user-select:text;user-select:text;min-width:0}
 .panel input:focus{outline:none;border-color:var(--amber)}
 #hub-code{width:140px;text-transform:uppercase;text-align:center}
+#slidefx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .18s;background:radial-gradient(ellipse at 50% 58%,rgba(255,255,255,0) 42%,rgba(255,255,255,.16) 100%),repeating-linear-gradient(90deg,rgba(255,255,255,0) 0 46px,rgba(255,255,255,.05) 46px 49px)}
+#slidefx.on{opacity:1}
 </style>
 </head>
 <body>
@@ -5772,13 +5774,13 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const _a = new V(), _b = new V(), _c = new V();
 
-  const MAPS = [[1, 'Night Approach'], [2, 'Dead City'], [4, 'Harbor Nine'], [5, 'Iron Pass'], [6, 'The Spire']];
+  const MAPS = [[0, 'Auto (by size)'], [8, 'Container Yard'], [9, 'Bunker Court'], [10, 'Dockside'], [11, 'Old Quarter'], [12, 'Dust Town'], [13, 'Green Outpost'], [1, 'Night Approach'], [2, 'Dead City'], [4, 'Harbor Nine'], [5, 'Iron Pass'], [6, 'The Spire']];
   const BLUE = ['Hale', 'Marsh', 'Cole', 'Voss', 'Ryker', 'Dunn', 'Park', 'Ortiz', 'Quinn'];
   const RED = ['Viper', 'Raptor', 'Havoc', 'Cobra', 'Wraith', 'Talon', 'Reaper', 'Bishop', 'Rook', 'Fang'];
   const MODES = { 1: { kills: 10, time: 300 }, 2: { kills: 15, time: 360 }, 3: { kills: 25, time: 480 }, 5: { kills: 40, time: 600 } };
   const RUN = 4.8, RESPAWN_BOT = 4, RESPAWN_PLAYER = 4;
 
-  let sel = { n: 3, map: 1 };
+  let sel = { n: 3, map: 0 };
   try { const s = JSON.parse(localStorage.getItem('tb_sel') || 'null'); if (s && MODES[s.n]) sel = s; } catch (e) { /* no storage */ }
   const saveSel = () => { try { localStorage.setItem('tb_sel', JSON.stringify(sel)); } catch (e) { /* no storage */ } };
 
@@ -5974,7 +5976,8 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     const mid = (b.z0 + b.z1) / 2, sgn = A.z > mid ? -1 : 1;
     let bz = clamp(A.z + sgn * 150, b.z0 + 14, b.z1 - 14);
     if (Math.abs(bz - A.z) < 70) bz = clamp(A.z - sgn * 150, b.z0 + 14, b.z1 - 14);
-    const Bs = findSpot(clamp(A.x, b.x0 + 14, b.x1 - 14), bz, 14);
+    const mir = g.mission && g.mission.mirror; // arenas: the other team starts on the mirrored spot
+    const Bs = mir ? findSpot(-A.x, -A.z, 6) : findSpot(clamp(A.x, b.x0 + 14, b.x1 - 14), bz, 14);
     const dx = Bs.x - A.x, dz = Bs.z - A.z, len = Math.hypot(dx, dz) || 1;
     const mode = MODES[cfg.n];
     tm = {
@@ -5994,7 +5997,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     g.streaks.reset();
     if (g.net && g.net.role === 'host') setNetHandler(hostMsg);
     hud(true); updateHud();
-    g.ui.alert(cfg.n + 'v' + cfg.n + ' TEAM BATTLE: FIRST TO ' + mode.kills, 4);
+    g.ui.alert((g.mission ? g.mission.name.toUpperCase() + ' \u00b7 ' : '') + cfg.n + 'v' + cfg.n + ' TEAM BATTLE: FIRST TO ' + mode.kills, 4);
     g.ui.say('COMMAND', 'Team battle. Stay with your squad, take the fight to them. First team to ' + mode.kills + ' kills wins.', 5);
   }
   g.tmStartTB = () => {
@@ -6207,7 +6210,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     g.onPlayerDeath = () => { gm.pd++; gm.resp = RESPAWN_PLAYER; g.net.send({ k: 'state', a: 0 }); };
     g.net.onHostLeft = () => { if (gm && !gm.over) { gm.over = true; showEnd('left', gm.score, gm.n, 0, gm.pd); } };
     hud(true); updateHud();
-    g.ui.alert(cfg.n + 'v' + cfg.n + ' BATTLE: FIRST TO ' + mode.kills + (gm.team === 'r' ? '  (YOU ARE RED)' : '  (YOU ARE BLUE)'), 4);
+    g.ui.alert((g.mission ? g.mission.name.toUpperCase() + ' \u00b7 ' : '') + cfg.n + 'v' + cfg.n + ' BATTLE: FIRST TO ' + mode.kills + (gm.team === 'r' ? '  (YOU ARE RED)' : '  (YOU ARE BLUE)'), 4);
     g.ui.say('COMMAND', 'Your team is the one you stood on. Take the fight to them.', 5);
     setNetHandler(guestMsg);
   }
@@ -6309,7 +6312,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
       sz.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.n === sel.n));
       mp.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.m === sel.map));
       const m = MODES[sel.n];
-      $('tb-info').innerHTML = '<b>YOU + ' + (sel.n - 1) + ' BOT TEAMMATE' + (sel.n > 2 ? 'S' : '') + '</b> vs <b>' + sel.n + ' BOTS</b><br>First team to ' + m.kills + ' kills, or highest score after ' + Math.round(m.time / 60) + ' minutes. Respawns on. Airstrike every 4 kills, gunship every 8.';
+      $('tb-info').innerHTML = '<b>' + (window.__sizeName ? window.__sizeName(sel.n) : '') + '</b> &middot; <b>YOU + ' + (sel.n - 1) + ' BOT TEAMMATE' + (sel.n > 2 ? 'S' : '') + '</b> vs <b>' + sel.n + ' BOTS</b><br>First team to ' + m.kills + ' kills, or highest score after ' + Math.round(m.time / 60) + ' minutes. Respawns on. Airstrike every 4 kills, gunship every 8.';
     };
     [2, 3, 5].forEach((n) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.n = n; b.innerHTML = n + ' V ' + n; b.onclick = () => { sel.n = n; saveSel(); sync(); }; sz.appendChild(b); });
     MAPS.forEach(([id, name]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.m = id; b.textContent = name.toUpperCase(); b.onclick = () => { sel.map = id; saveSel(); sync(); }; mp.appendChild(b); });
@@ -6318,8 +6321,9 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     $('b-tb-go').onclick = async () => {
       g.audio.resume();
       $('tm-end').classList.remove('on');
-      g.tmCfg = { n: sel.n, map: sel.map };
-      await g.startMission(sel.map, 0, true);
+      const map = sel.map || window.__pickMap(sel.n);
+      g.tmCfg = { n: sel.n, map };
+      await g.startMission(map, 0, true);
     };
     $('tm-rematch').onclick = async () => {
       $('tm-end').classList.remove('on');
@@ -6385,6 +6389,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   }
 })();
 // NETPATCH3
+// ARENAPATCH
 
 </script>
 <script>
@@ -6401,7 +6406,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
   const MAPS = [1, 2, 4, 5, 6];
-  const VER = '3';
+  const VER = '4';
   const PADS = [1, 2, 3, 4, 5].map((n) => ({ n, x: -40 + (n - 1) * 20, z: -36 }));
   const PCOL = [0x4ac8ff, 0x7dffb0, 0xffd24a, 0xff9a3a, 0xff4a3a];
 
@@ -6530,7 +6535,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     g.invulnerable = false;
     g.net = m && m.members ? { role: m.host === H.id ? 'host' : 'guest', host: m.host, myId: H.id, members: m.members, send: (d) => send({ t: 'm', d }), onMsg: null, buf: [] } : null;
     g.tmCfg = { n, map, fromHub: true };
-    g.ui.toast(n + 'V' + n + ' STARTING');
+    g.ui.toast(n + 'V' + n + ' STARTING' + (window.__arenaInfo && window.__arenaInfo[map] ? ' \u00b7 ' + window.__arenaInfo[map].name.toUpperCase() : ''));
     g.startMission(map, 0, true);
   }
   // team battle's "main menu" button returns to the hub when the match came from it
@@ -6554,7 +6559,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
     for (const p of PADS) if (Math.abs(P.pos.x - p.x) < 6.9 && Math.abs(P.pos.z - p.z) < 6.9 && P.pos.y < 2.2) { pad = p.n; side = P.pos.x < p.x ? 'b' : 'r'; }
     const key = pad ? pad + side : 0;
     if (key !== H.myKey) { H.myKey = key; H.myPad = pad; H.mySide = side; send({ t: 'pad', n: pad, s: side }); H.localCd = pad ? 6 : 0; if (pad) g.ui.toast('QUEUED ' + pad + 'V' + pad + ' ON THE ' + (side === 'b' ? 'BLUE' : 'RED') + ' SIDE'); }
-    if (!H.online && pad) { H.localCd -= dt; if (H.localCd <= 0) { startBattle(pad, MAPS[(Math.random() * MAPS.length) | 0]); return; } }
+    if (!H.online && pad) { H.localCd -= dt; if (H.localCd <= 0) { startBattle(pad, window.__pickMap ? window.__pickMap(pad) : MAPS[(Math.random() * MAPS.length) | 0]); return; } }
     H.sendT -= dt;
     if (H.online && H.sendT <= 0) { H.sendT = 0.08; send({ t: 'pos', x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), yaw: +P.yaw.toFixed(3), spd: +Math.hypot(P.vel.x, P.vel.z).toFixed(2), cr: P.stance ? 1 : 0 }); }
     PADS.forEach((p, i) => {
@@ -6564,7 +6569,7 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
       const st = H.online ? H.pads[p.n] : (H.myPad === p.n ? { b: H.mySide === 'b' ? 1 : 0, r: H.mySide === 'r' ? 1 : 0, left: Math.max(0, Math.ceil(H.localCd)) } : null);
       const c = st ? (st.b || 0) + (st.r || 0) : 0;
       el.style.display = 'block'; el.style.left = ((_v.x * 0.5 + 0.5) * innerWidth) + 'px'; el.style.top = ((-_v.y * 0.5 + 0.5) * innerHeight) + 'px';
-      el.innerHTML = '<b style="color:#' + PCOL[i].toString(16).padStart(6, '0') + '">' + p.n + ' V ' + p.n + '</b><span style="display:' + (Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 32 ? 'inline-block' : 'none') + '">' + (c ? '<i style="color:#7fd4ff;font-style:normal">BLUE ' + st.b + '/' + p.n + '</i> &middot; <i style="color:#ff8a7a;font-style:normal">RED ' + st.r + '/' + p.n + '</i> &middot; STARTS IN ' + st.left : 'STAND ON A SIDE TO QUEUE') + '</span>';
+      el.innerHTML = '<b style="color:#' + PCOL[i].toString(16).padStart(6, '0') + '">' + p.n + ' V ' + p.n + '</b><span style="display:' + (Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 32 ? 'inline-block' : 'none') + '">' + (c ? '<i style="color:#7fd4ff;font-style:normal">BLUE ' + st.b + '/' + p.n + '</i> &middot; <i style="color:#ff8a7a;font-style:normal">RED ' + st.r + '/' + p.n + '</i> &middot; STARTS IN ' + st.left : 'STAND ON A SIDE TO QUEUE') + (window.__sizeName ? ' &middot; ' + window.__sizeName(p.n) : '') + '</span>';
     });
     $('hub-info').innerHTML = H.online ? 'ROOM CODE <b>' + H.code + '</b> &middot; ' + (H.peers.size + 1) + ' ONLINE' : 'OFFLINE HUB &middot; HOST ONLINE FROM THE MENU';
   };
@@ -6580,6 +6585,146 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
 })();
 // NETPATCH2
 // NETPATCH3
+// ARENAPATCH
+
+</script>
+<script>
+// Frontline Ops add-on: ARENA MAPS (small / medium / large, picked by team size) + SLIDE (sprint, then C).
+(function () {
+  'use strict';
+  const g = window.__game, MIS = window.__missions;
+  if (!g || !MIS) { console.warn('arenas: game not found'); return; }
+  const V = g.player.pos.constructor;
+  const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+  // ------------------------------------------------------------------ arenas
+  function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const ENV = {
+    dusk: { skyTop: 0x242048, skyMid: 0xe0803f, skyBot: 0x3b2a2a, fog: [0xc47a5a, 0.0075], sun: { dir: [0.28, 0.17, -0.94], color: 0xffa860, intensity: 3.4, disc: 0.05 }, hemi: { sky: 0xa584b8, ground: 0x6a4a44, intensity: 1.35 }, exposure: 1.05, stars: false, clouds: { col: 0xffab78, dark: 0x4a2a3a, cover: 0.5 } },
+    grey: { skyTop: 0x59616b, skyMid: 0x8d96a0, skyBot: 0xb4bbc2, fog: [0x9aa3ab, 0.011], sun: { dir: [0.3, 0.5, -0.6], color: 0xdfe6ee, intensity: 2.1, disc: 0.02 }, hemi: { sky: 0xb4c0cc, ground: 0x5c5f60, intensity: 1.2 }, exposure: 1.0, stars: false, clouds: { col: 0xcfd6dc, dark: 0x8a939b, cover: 0.8 } },
+    day: { skyTop: 0x2f64a0, skyMid: 0x9cc4e4, skyBot: 0xdce6ee, fog: [0xbcd0e0, 0.005], sun: { dir: [0.4, 0.55, -0.5], color: 0xfff2dc, intensity: 3, disc: 0.05 }, hemi: { sky: 0xbcd8ff, ground: 0x6a6a60, intensity: 1.15 }, exposure: 1.05, stars: false, clouds: { col: 0xffffff, dark: 0xb8c4d0, cover: 0.4 } },
+    warm: { skyTop: 0x3a5f95, skyMid: 0xe7b784, skyBot: 0xf3dcb8, fog: [0xdcc09a, 0.0065], sun: { dir: [-0.5, 0.35, -0.55], color: 0xffd7a0, intensity: 3.2, disc: 0.06 }, hemi: { sky: 0xe6d2b4, ground: 0x7a6650, intensity: 1.2 }, exposure: 1.05, stars: false, clouds: { col: 0xfff0d8, dark: 0xb89a7a, cover: 0.35 } },
+    haze: { skyTop: 0x4e86b8, skyMid: 0xd8c9a0, skyBot: 0xeadfc2, fog: [0xd8c8a2, 0.006], sun: { dir: [0.2, 0.7, -0.4], color: 0xfff0c8, intensity: 3.6, disc: 0.07 }, hemi: { sky: 0xe8dcb4, ground: 0x8a7550, intensity: 1.25 }, exposure: 1.1, stars: false, clouds: { col: 0xfff6dc, dark: 0xc2b08a, cover: 0.25 } },
+    green: { skyTop: 0x4a6a7c, skyMid: 0x93aeb0, skyBot: 0xc3d0c8, fog: [0xa5b8ae, 0.0085], sun: { dir: [0.35, 0.45, -0.6], color: 0xeaf0dc, intensity: 2.3, disc: 0.03 }, hemi: { sky: 0xbfd0c4, ground: 0x4a5a40, intensity: 1.15 }, exposure: 1.0, stars: false, clouds: { col: 0xdfe6e0, dark: 0x8a9a92, cover: 0.65 } },
+  };
+
+  function makeArena(o) {
+    const { hx, hz } = o;
+    return {
+      id: o.id, name: o.name, size: o.size, mirror: true, brief: '', objectives: [], env: ENV[o.env],
+      sight: 60, ambient: 'city', surface: o.surface || 'concrete', enemyGrenades: false,
+      start: { x: 0, z: hz - 9, yaw: 0 }, loadout: { primary: 'ar7', secondary: 'p9', frag: 2, flash: 1, smoke: 1 },
+      build(w) {
+        const R = mulberry(o.seed);
+        w.look = { lit: 0.1, damage: 0 };
+        w.bounds = { x0: -hx, x1: hx, z0: -hz, z1: hz };
+        w.addBox({ x: 0, z: 0, w: hx * 2 + 200, d: hz * 2 + 200, h: 0.2, y: -0.2, mat: o.floor, cast: false, collide: false });
+        if (o.path) w.addBox({ x: 0, z: 0, w: 8, d: hz * 2, h: 0.05, mat: o.path, cast: false, collide: false });
+        for (const [x, z, bw, bd] of [[0, -hz - 1, hx * 2 + 4, 2], [0, hz + 1, hx * 2 + 4, 2], [-hx - 1, 0, 2, hz * 2 + 4], [hx + 1, 0, 2, hz * 2 + 4]]) w.addBox({ x, z, w: bw, d: bd, h: 6, mat: o.wall });
+        const placed = [];
+        const clear = (x, z, bw, bd, gap) => {
+          for (const p of placed) if (Math.abs(x - p.x) < (bw + p.w) / 2 + gap && Math.abs(z - p.z) < (bd + p.d) / 2 + gap) return false;
+          return true;
+        };
+        const put = (x, z, bw, bd, h, mat, cover = true, y = 0) => {            // every piece is mirrored through the centre: both teams get the same map
+          w.addBox({ x, z, w: bw, d: bd, h, y, mat, cover });
+          w.addBox({ x: -x, z: -z, w: bw, d: bd, h, y, mat, cover });
+          placed.push({ x, z, w: bw, d: bd }, { x: -x, z: -z, w: bw, d: bd });
+        };
+        // centre compound: walls with doorways on every side (medium and large maps)
+        if (o.size !== 'S') {
+          const cw = o.size === 'M' ? 14 : 20, cd = o.size === 'M' ? 10 : 14, door = 3.2, t = 0.7, wh = 3.4;
+          const seg = (x0, x1, z, along) => { if (x1 - x0 < 0.2) return; const cx = (x0 + x1) / 2, L = x1 - x0; w.addBox(along === 'x' ? { x: cx, z, w: L, d: t, h: wh, mat: o.cov[0], cover: true } : { x: z, z: cx, w: t, d: L, h: wh, mat: o.cov[0], cover: true }); };
+          seg(-cw / 2, -door / 2, -cd / 2, 'x'); seg(door / 2, cw / 2, -cd / 2, 'x'); seg(-cw / 2, -door / 2, cd / 2, 'x'); seg(door / 2, cw / 2, cd / 2, 'x');
+          seg(-cd / 2, -door / 2, -cw / 2, 'z'); seg(door / 2, cd / 2, -cw / 2, 'z'); seg(-cd / 2, -door / 2, cw / 2, 'z'); seg(door / 2, cd / 2, cw / 2, 'z');
+          placed.push({ x: 0, z: 0, w: cw + 2, d: cd + 2 });
+        } else { w.addBox({ x: 0, z: 0, w: 6, d: 2.4, h: 1.5, mat: o.cov[0], cover: true }); placed.push({ x: 0, z: 0, w: 7, d: 3.4 }); }
+        // stair towers: a raised firing position with steps up one side (medium and large)
+        if (o.size !== 'S') {
+          const towers = o.size === 'M' ? 1 : 2;
+          for (let i = 0; i < towers; i++) {
+            const tx = (i ? -1 : 1) * hx * 0.55, tz = (i ? 1 : -1) * hz * 0.32;
+            if (!clear(tx, tz, 12, 7, 2)) continue;
+            put(tx, tz, 8, 6, 2.1, o.cov[1] || o.cov[0], false);
+            for (let s = 0; s < 6; s++) { const sx = tx + 4 + 0.6 + s * 0.8, hgt = 0.35 * (s + 1); w.addBox({ x: sx, z: tz, w: 0.8, d: 2.4, h: hgt, mat: o.cov[1] || o.cov[0], cover: false }); w.addBox({ x: -sx, z: -tz, w: 0.8, d: 2.4, h: hgt, mat: o.cov[1] || o.cov[0], cover: false }); }
+            placed.push({ x: tx + 6.5, z: tz, w: 6, d: 4 }, { x: -tx - 6.5, z: -tz, w: 6, d: 4 });
+          }
+        }
+        // cover: crates, low walls, containers, pillars. Spawn ends stay open.
+        let tries = 0, n = 0;
+        while (n < o.pieces && tries++ < o.pieces * 40) {
+          const x = (R() * 2 - 1) * (hx - 4), z = (R() * 2 - 1) * (hz - 14);
+          if (Math.abs(z) > hz - 14 && R() < 0.8) continue;
+          const kind = R();
+          let bw, bd, h, mat = o.cov[(R() * o.cov.length) | 0], cov = true;
+          if (kind < 0.34) { bw = 2 + R() * 0.8; bd = bw; h = 1.3; }                                   // crate
+          else if (kind < 0.62) { const hor = R() < 0.5, len = 4 + R() * 3; bw = hor ? len : 0.7; bd = hor ? 0.7 : len; h = 1.4; }  // low wall
+          else if (kind < 0.84) { const hor = R() < 0.5; bw = hor ? 6.1 : 2.5; bd = hor ? 2.5 : 6.1; h = 2.6; mat = o.size === 'S' ? 'container' : mat; } // container
+          else { bw = 1.1; bd = 1.1; h = 3.8; cov = false; }                                           // pillar
+          if (!clear(x, z, bw, bd, 2.4) || !clear(-x, -z, bw, bd, 2.4)) continue;
+          if (Math.hypot(x, z) < 2 + Math.max(bw, bd)) continue;
+          put(x, z, bw, bd, h, mat, cov); n++;
+        }
+        return {};
+      },
+      stages: [{ name: o.name, start: { x: 0, z: hz - 9, yaw: 0 }, async run() { /* arenas have no story */ } }],
+    };
+  }
+  // id, name, size class, half-extents (x, z), look
+  const ARENAS = [
+    { id: 8, name: 'Container Yard', size: 'S', hx: 26, hz: 32, floor: 'asphalt', wall: 'metalRust', cov: ['container', 'metalRust', 'wood'], env: 'dusk', pieces: 12, seed: 11, surface: 'concrete' },
+    { id: 9, name: 'Bunker Court', size: 'S', hx: 30, hz: 30, floor: 'concrete', wall: 'metalGrey', cov: ['concrete', 'metalGrey', 'plasterGrey'], env: 'grey', pieces: 13, seed: 23, surface: 'concrete' },
+    { id: 10, name: 'Dockside', size: 'M', hx: 42, hz: 52, floor: 'concrete', wall: 'metalGrey', cov: ['container', 'metalGrey', 'concrete', 'metalRust'], env: 'day', pieces: 26, seed: 37, surface: 'concrete', path: 'asphalt' },
+    { id: 11, name: 'Old Quarter', size: 'M', hx: 46, hz: 50, floor: 'dirt', wall: 'brick', cov: ['brick', 'plasterOchre', 'wood'], env: 'warm', pieces: 27, seed: 41, surface: 'dirt' },
+    { id: 12, name: 'Dust Town', size: 'L', hx: 62, hz: 78, floor: 'dirt', wall: 'plasterOchre', cov: ['plasterOchre', 'wood', 'metalRust', 'brick'], env: 'haze', pieces: 48, seed: 53, surface: 'dirt' },
+    { id: 13, name: 'Green Outpost', size: 'L', hx: 70, hz: 75, floor: 'grass', wall: 'metalOlive', cov: ['metalOlive', 'wood', 'container', 'concrete'], env: 'green', pieces: 50, seed: 67, surface: 'dirt' },
+  ];
+  const info = {};
+  for (const a of ARENAS) { const m = makeArena(a); if (!MIS.includes(m)) MIS.push(m); if (MIS.indexOf(m) !== m.id - 1) console.warn('arena id mismatch', m.id, MIS.indexOf(m)); info[a.id] = { name: a.name, size: a.size }; }
+  const SIZE_NAME = { S: 'SMALL ARENA', M: 'MEDIUM ARENA', L: 'LARGE ARENA' };
+  const BY_SIZE = { S: [8, 9], M: [10, 11], L: [12, 13] };
+  const sizeFor = (n) => (n <= 2 ? 'S' : n === 3 ? 'M' : 'L');
+  window.__arenaInfo = info;
+  window.__sizeName = (n) => SIZE_NAME[sizeFor(n)];
+  window.__pickMap = (n) => { const l = BY_SIZE[sizeFor(n)]; return l[(Math.random() * l.length) | 0]; };
+
+  // ------------------------------------------------------------------ slide: sprint, then press C
+  const P = g.player, origUpd = P.update.bind(P), origCam = P.applyCamera.bind(P);
+  const fx = document.createElement('div'); fx.id = 'slidefx'; document.getElementById('app').insertBefore(fx, document.getElementById('hud'));
+  let sl = null, cd = 0;
+  function endSlide() { sl = null; cd = 0.7; fx.classList.remove('on'); if (P.stance === 1) P.stance = 0; }
+  P.update = function (dt) {
+    const inp = g.input;
+    cd -= dt;
+    if (!sl && cd <= 0 && this.alive && !this.frozen && !g.vehicle && inp.pressed('KeyC') && this.sprinting && this.onGround && this.speed > 5) {
+      const sp = Math.hypot(this.vel.x, this.vel.z) || 1;
+      sl = { t: 0, dur: 0.95, dx: this.vel.x / sp, dz: this.vel.z / sp, v0: Math.max(8.4, sp * 1.32), puff: 0 };
+      g.audio.step(g.world.surface, 1.5);
+      try { g.audio.vocal('effort', null, { vol: 0.5 }); } catch (e) { /* no sound */ }
+      fx.classList.add('on');
+    }
+    if (sl) {
+      sl.t += dt;
+      if (inp.pressed('Space') || !this.alive) { endSlide(); }
+      else { const u = Math.min(1, sl.t / sl.dur), v = sl.v0 + (2.4 - sl.v0) * (1 - (1 - u) * (1 - u)); this.vel.x = sl.dx * v; this.vel.z = sl.dz * v; }
+    }
+    origUpd(dt);
+    if (sl) {
+      this.stance = 1; this.sprinting = false;
+      this.eyeH = damp(this.eyeH, 0.78, 16, dt);
+      sl.puff -= dt;
+      if (sl.puff <= 0) { sl.puff = 0.07; g.fx.smoke(new V(this.pos.x, this.pos.y + 0.15, this.pos.z), 0.35, 0.9, 0.4, [0.62, 0.57, 0.5]); }
+      if (sl.t >= sl.dur || this.speed < 2.6) endSlide();
+    }
+  };
+  P.applyCamera = function (cam) {
+    const b = origCam(cam);
+    if (sl) { const k = Math.sin(Math.min(1, sl.t / 0.18) * Math.PI / 2) * Math.min(1, (sl.dur - sl.t) / 0.25 + 0.2); cam.rotation.z += 0.075 * k; cam.rotation.x -= 0.03 * k; }
+    return b;
+  };
+  const keys = document.querySelector('#s-controls .keys');
+  if (keys) keys.insertAdjacentHTML('beforeend', '<div><b>SPRINT + C</b><span>Slide</span></div>');
+})();
 
 </script>
 </body>

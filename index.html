@@ -6475,8 +6475,11 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   }
 
   // ------------------------------------------------------------------ network
+  // pages hosted on github.io have no game server behind them: they need the server address (the tunnel link) typed in
+  const OWN_SERVER = location.protocol.startsWith('http') && !/github.io$/i.test(location.hostname);
+  const DEFAULT_SRV = 'configurations-usd-spoken-dream.trycloudflare.com';
   function serverUrl() {
-    if (location.protocol.startsWith('http')) return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+    if (OWN_SERVER) return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
     let u = ($('hub-srv').value || '').trim(); if (!u) return null;
     if (!/^wss?:\/\//.test(u)) u = (/^(localhost|127\.|192\.168\.|10\.)/.test(u) ? 'ws://' : 'wss://') + u;
     return u;
@@ -6575,8 +6578,8 @@ var a1=n=>v.armory.open(()=>v.ui.screen(n));Tt("b-armory").onclick=()=>a1("title
   };
 
   // ------------------------------------------------------------------ menu wiring
-  $('hub-name').value = H.name; $('hub-srv').value = lsGet('hub_srv', '');
-  if (location.protocol.startsWith('http')) { $('hub-srv').style.display = 'none'; $('hub-srv-lbl').style.display = 'none'; }
+  $('hub-name').value = H.name; $('hub-srv').value = lsGet('hub_srv', DEFAULT_SRV);
+  if (OWN_SERVER) { $('hub-srv').style.display = 'none'; $('hub-srv-lbl').style.display = 'none'; }
   const myName = () => { H.name = ($('hub-name').value || 'Soldier').replace(/[^\w \-]/g, '').slice(0, 12) || 'Soldier'; lsSet('hub_name', H.name); return H.name; };
   $('b-hub').onclick = () => { g.audio.resume(); status('Host a game to get a 4-letter code, or type a friend\'s code to join.'); g.ui.screen('hub'); };
   $('b-hub-host').onclick = () => { g.audio.resume(); connect({ t: 'host', name: myName() }); };
